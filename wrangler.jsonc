@@ -9,10 +9,10 @@
     "run_worker_first": ["/", "/index.html", "/admin", "/admin/*", "/api/*"]
   },
   "kv_namespaces": [
-    { "binding": "CONTENT", "id": "請貼上你的KV命名空間ID" }
+    { "binding": "CONTENT", "id": "8c1cf6249ecf4424b5ffb0ab3a80061e" }
   ],
   "vars": {
-    "TEAM_DOMAIN": "請填你的Zero Trust團隊網域，例如 xxx.cloudflareaccess.com",
-    "POLICY_AUD": "請填Access應用程式的AUD標籤"
+    "TEAM_DOMAIN": "shiny-forest-d1b8.cloudflareaccess.com",
+    "POLICY_AUD": "d92197cc9f95e9ae40a817ce416f78a9d9ed199a9e0e41f2964f7da60b9fa04a"
   }
 }
