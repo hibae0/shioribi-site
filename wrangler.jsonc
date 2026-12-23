@@ -11,6 +11,10 @@
   "kv_namespaces": [
     { "binding": "CONTENT", "id": "8c1cf6249ecf4424b5ffb0ab3a80061e" }
   ],
+    "durable_objects": {
+    "bindings": [{ "name": "STATS", "class_name": "Stats" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Stats"] }],
   "vars": {
     "TEAM_DOMAIN": "shiny-forest-d1b8.cloudflareaccess.com",
     "POLICY_AUD": "d92197cc9f95e9ae40a817ce416f78a9d9ed199a9e0e41f2964f7da60b9fa04a"
