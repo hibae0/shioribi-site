@@ -20,6 +20,8 @@ export default {
         return page(request, env, true);
       }
       if (p.startsWith('/api/img/') && request.method === 'GET') return image(request, env, ctx, p.slice(9));
+      if (p === '/api/stats' && request.method === 'GET') return statsGet(request, env, url);
+      if ((p === '/api/hit' || p === '/api/like') && request.method === 'POST') return statsPost(request, env, url, p.slice(5));
       if (p === '/api/admin/content' && request.method === 'POST') return saveContent(request, env, url);
       if (p === '/api/admin/upload' && request.method === 'POST') return upload(request, env, url);
       if (p.startsWith('/api/')) return json({ error: 'not_found' }, 404);
@@ -156,5 +158,79 @@ export async function verifyAccess(request, env) {
     return c;
   } catch {
     return null;
+  }
+}
+
+
+// ───────── 點閱與愛心 ─────────
+// 計數放在 Durable Object（SQLite，免費方案可用）。每個計數器的鍵：
+//   "<作品id>"            作品頁（點進作品頁的次數）
+//   "<作品id>:<集數id>"   某一集（點進閱讀頁的次數 / 愛心）
+const ID_RE = /^[A-Za-z0-9]{3,24}$/;
+
+function statsStub(env) {
+  return env.STATS.get(env.STATS.idFromName('main'));
+}
+async function statsGet(request, env, url) {
+  const w = url.searchParams.get('w') || '';
+  if (!env.STATS || !ID_RE.test(w)) return json({ error: 'bad_request' }, 400);
+  const r = await statsStub(env).fetch('https://do/get?w=' + w);
+  return new Response(r.body, { status: r.status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+}
+async function statsPost(request, env, url, kind) {
+  if (!env.STATS) return json({ error: 'no_stats' }, 501);
+  if (!sameOrigin(request, url)) return json({ error: 'bad_origin' }, 403);
+  let b;
+  try { b = await request.json(); } catch { return json({ error: 'bad_json' }, 400); }
+  const w = b && b.w, e = b && b.e;
+  if (!ID_RE.test(w || '') || (e != null && !ID_RE.test(e))) return json({ error: 'bad_request' }, 400);
+  if (kind === 'like' && e == null) return json({ error: 'bad_request' }, 400);
+  const ip = request.headers.get('cf-connecting-ip') || 'x';
+  const r = await statsStub(env).fetch('https://do/' + kind, { method: 'POST', body: JSON.stringify({ k: e ? w + ':' + e : w, ip }) });
+  return new Response(r.body, { status: r.status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+}
+
+export class Stats {
+  constructor(state) {
+    this.sql = state.storage.sql;
+    this.sql.exec('CREATE TABLE IF NOT EXISTS s(k TEXT PRIMARY KEY, v INTEGER NOT NULL DEFAULT 0, l INTEGER NOT NULL DEFAULT 0)');
+    this.rate = new Map();
+  }
+  limited(ip, kind) {
+    const now = Date.now();
+    const key = kind + ip;
+    const max = kind === 'like' ? 40 : 60;           // 每分鐘上限（同一個 IP）
+    const a = (this.rate.get(key) || []).filter((t) => now - t < 60000);
+    if (a.length >= max) { this.rate.set(key, a); return true; }
+    a.push(now); this.rate.set(key, a);
+    if (this.rate.size > 5000) this.rate.clear();
+    return false;
+  }
+  async fetch(request) {
+    const u = new URL(request.url);
+    if (u.pathname === '/get') {
+      const w = u.searchParams.get('w');
+      const rows = this.sql.exec('SELECT k,v,l FROM s WHERE k=? OR k LIKE ?', w, w + ':%').toArray();
+      const out = { views: 0, likes: 0, eps: {} };
+      for (const r of rows) {
+        out.views += r.v; out.likes += r.l;
+        if (r.k !== w) out.eps[r.k.slice(w.length + 1)] = { views: r.v, likes: r.l };
+      }
+      return Response.json(out);
+    }
+    const kind = u.pathname === '/like' ? 'like' : 'hit';
+    const { k, ip } = await request.json();
+    if (this.limited(ip, kind)) return Response.json({ error: 'rate_limited' }, { status: 429 });
+    const exists = this.sql.exec('SELECT 1 AS x FROM s WHERE k=?', k).toArray().length > 0;
+    if (!exists) {
+      const n = this.sql.exec('SELECT COUNT(*) AS n FROM s').one().n;
+      if (n >= 600) return Response.json({ error: 'full' }, { status: 429 });   // 防止被灌入大量亂數鍵
+    }
+    this.sql.exec(
+      'INSERT INTO s(k,v,l) VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET v=v+excluded.v, l=l+excluded.l',
+      k, kind === 'hit' ? 1 : 0, kind === 'like' ? 1 : 0
+    );
+    const r = this.sql.exec('SELECT v,l FROM s WHERE k=?', k).one();
+    return Response.json({ views: r.v, likes: r.l });
   }
 }
