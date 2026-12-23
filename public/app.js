@@ -142,7 +142,7 @@ function shell(r){
   const mlabel=wk?(wk.name||'未命名作品'):navItem[2];
   const brand=ed?T('site.brand',{single:1,ph:'左上角文字'}):esc(S.site.brand||'');
   const sampleNote=(ENV.canEdit&&!ENV.editing&&S.sample)?'<div class="note">這是範例內容。按右下角的齒輪圖示開始修改，改好再按「儲存並發布」。</div>':'';
-  return `${sampleNote}<div class="wrap${ed?' pe':''}"><header class="top">${ed?`<div class="tl">${brand}</div>`:`<a class="tl" href="#about">${brand}</a>`}<a class="tc" href="#about" aria-label="回到首頁">${STAR1}</a><div class="menu"><button type="button" class="mbtn" data-act="menu" aria-haspopup="true" aria-expanded="false"><span>${esc(mlabel)}</span></button><nav class="mpop" aria-label="主選單">${NAV.map(n=>`<a href="#${n[0]}"${r.page===n[0]&&!(n[0]==='works'&&r.id)?' aria-current="page"':''}><span>${n[2]}</span><small>${n[1]}</small></a>`+(n[0]==='works'?(S.works||[]).map(x=>`<a class="sub" href="#works-${esc(x.id)}"${r.page==='works'&&r.id===x.id?' aria-current="page"':''}><span>${esc(x.name||'未命名作品')}</span></a>`).join(''):'')).join('')}</nav></div></header><main>${view(r)}</main><footer class="foot">${T('site.footer',{tag:'div',ph:'頁尾文字'})}<a href="#rules">抖內規範</a></footer></div>`;
+  return `${sampleNote}<div class="wrap${ed?' pe':''}"><header class="top">${ed?`<div class="tl">${brand}</div>`:`<a class="tl" href="#about">${brand}</a>`}<a class="tc" href="#about" aria-label="回到首頁">${STAR1}</a><div class="menu"><button type="button" class="mbtn" data-act="menu" aria-haspopup="true" aria-expanded="false"><span>${esc(mlabel)}</span></button><nav class="mpop" aria-label="主選單">${NAV.map(n=>`<a href="#${n[0]}"${r.page===n[0]&&!(n[0]==='works'&&r.id)?' aria-current="page"':''}><span>${n[2]}</span><small>${n[1]}</small></a>`+(n[0]==='works'?(S.works||[]).map(x=>`<a class="sub" href="#works-${esc(x.id)}"${r.page==='works'&&r.id===x.id?' aria-current="page"':''}><span>${esc(x.name||'未命名作品')}</span></a>`).join(''):'')).join('')}</nav></div></header><main>${view(r)}</main><footer class="foot">${T('site.footer',{tag:'div',ph:'頁尾文字'})}</footer></div>`;
 }
 
 function view(r){return view0(r)}
@@ -302,8 +302,41 @@ function vEp(w,wi,ei){
   <article class="rd">${nav}
     <header class="rd-h"><div class="rd-n">EP.${String(ei+1).padStart(2,'0')}</div><h1 class="rd-t">${T(b+'.title',{single:1,ph:'這一集的標題'})}</h1><div class="rd-d">${T(b+'.date',{single:1,ph:'日期'})}</div></header>
     <div class="rd-pages">${imgs}${empty}</div>
+    ${likeHTML(w,e)}
     ${nav}
   </article>`;
+}
+/* ───── 點閱與愛心（資料存在 Cloudflare，後台登入時不計數） ───── */
+const STATS={};
+const HEART='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.2-9.2C1.6 8 3.6 4.8 7 4.8c2 0 3.7 1.1 5 3 1.3-1.9 3-3 5-3 3.4 0 5.4 3.2 4.2 6.5-1.7 4.6-9.2 9.2-9.2 9.2z"/></svg>';
+const fmt=n=>Number(n||0).toLocaleString('en-US');
+const isAdminPage=()=>document.documentElement.getAttribute('data-admin')==='1';
+const ssGet=k=>{try{return sessionStorage.getItem(k)}catch(e){return null}};
+const ssSet=k=>{try{sessionStorage.setItem(k,'1')}catch(e){}};
+async function apiPost(path,body){const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw new Error(String(r.status));return r.json()}
+function paintStats(w){
+  const s=STATS[w];if(!s)return;
+  document.querySelectorAll('.wd-stats').forEach(el=>{if(el.dataset.w!==w)return;el.querySelector('.stv').textContent=fmt(s.views);el.querySelector('.stl').textContent=fmt(s.likes);el.classList.add('on')});
+  document.querySelectorAll('.lc').forEach(el=>{if(el.dataset.w!==w)return;const x=(s.eps||{})[el.dataset.e];el.textContent=fmt(x?x.likes:0)});
+}
+async function loadStats(w){
+  if(STATS[w])paintStats(w);
+  try{const r=await fetch('/api/stats?w='+encodeURIComponent(w));if(!r.ok)return;STATS[w]=await r.json();paintStats(w)}catch(e){}
+}
+function trackRoute(r){
+  if(r.page!=='works'||!r.id)return;
+  const w=(S.works||[]).find(x=>x.id===r.id);if(!w)return;
+  if(isAdminPage()){loadStats(r.id);return}
+  const key=r.ep?r.id+':'+r.ep:r.id;
+  if(r.ep&&!(w.eps||[]).some(x=>x.id===r.ep))return;
+  if(ssGet('hit:'+key)){loadStats(r.id);return}
+  ssSet('hit:'+key);
+  apiPost('/api/hit',r.ep?{w:r.id,e:r.ep}:{w:r.id}).catch(()=>{}).then(()=>loadStats(r.id));
+}
+function statsHTML(w){return `<div class="wd-stats" data-w="${esc(w.id)}"><span>點閱 <b class="stv">–</b></span><span>${HEART}<b class="stl">–</b></span></div>`}
+function likeHTML(w,e){
+  const adm=isAdminPage();let on='';try{on=localStorage.getItem('liked:'+w.id+':'+e.id)?' on':''}catch(x){}
+  return `<div class="rd-like"><button type="button" class="likeb${on}" data-act="like" data-w="${esc(w.id)}" data-e="${esc(e.id)}"${adm?' disabled title="後台登入時不能按愛心"':''} aria-label="喜歡這一集">${HEART}<span class="lc" data-w="${esc(w.id)}" data-e="${esc(e.id)}">–</span></button><span class="rd-lt">喜歡這一集，就按個愛心吧</span></div>`;
 }
 function vWork(w,wi){
   const ed=editing();const b='works.'+wi;
@@ -313,6 +346,7 @@ function vWork(w,wi){
   const dy=Number(w.bannerDy)||0;
   const head=`<div class="wd-head" style="${dy?`--dy:${dy}px`:''}">${banner}</div>`;
   const bandw=`<div class="wd-bandw"><div class="wd-pl">${pl||(ed?'<span class="gph">連載平台</span>':'')}</div><div class="wd-band">${STAR1}<span class="wd-genre">${esc(w.genre||'')||(ed?'<span class="gph">類型</span>':'')}</span></div></div>`;
+  const stats=statsHTML(w);
   const cardsArr=(w.cards||[]).map((c,ci)=>{
     const cp=b+'.cards.'+ci;
     const pic=IMG(cp+'.img',{ratio:'11',label:'圖片',alt:c.heading||''});
@@ -325,9 +359,9 @@ function vWork(w,wi){
   const cover=IMG(b+'.cover',{ratio:'57',label:'封面（直式）',alt:(w.name||'')+' 封面'});
   const creator=T('site.creator',{single:1,tag:'div',cls:'creator',ph:'署名文字'});
   const blocks=cardsArr.slice();blocks.splice(bat,0,head);
-  if(!cover)blocks.splice(bat+1,0,bandw);
+  if(!cover)blocks.splice(bat+1,0,stats+bandw);
   const mainHTML=top+blocks.map((x,i)=>i===0?x.replace(/^<(\w+) class="/,'<$1 class="fst '):x).join('');
-  return `${ed?wtools(w,wi):''}<div class="wd${w.flip?' flip':''}${cover?'':' nocover'}"><div class="wd-main">${mainHTML}${ed?`<div class="wd-add"><button type="button" class="tbtn add" data-act="add" data-p="${b}.cards" data-t="card">＋ 新增卡片</button></div>`:''}</div>${cover?`<div class="wd-cover">${cover}${bandw}${creator}</div>`:''}</div>${epsHTML(w,wi)}`;
+  return `${ed?wtools(w,wi):''}<div class="wd${w.flip?' flip':''}${cover?'':' nocover'}"><div class="wd-main">${mainHTML}${ed?`<div class="wd-add"><button type="button" class="tbtn add" data-act="add" data-p="${b}.cards" data-t="card">＋ 新增卡片</button></div>`:''}</div>${cover?`<div class="wd-cover">${cover}${stats}${bandw}${creator}</div>`:''}</div>${epsHTML(w,wi)}`;
 }
 function wtools(w,wi){
   const n=S.works.length;const b='works.'+wi;
@@ -463,6 +497,7 @@ function render(keep){
   if(r.page==='donate')updateDonate();
   if(r.page==='about')startSlides();else stopSlides();
   initCar();
+  trackRoute(r);
   window.scrollTo(0,keep?y:0);
   if(r.scroll){const t=document.getElementById(r.scroll);if(t)t.scrollIntoView({block:'start'})}
 }
@@ -563,6 +598,15 @@ document.addEventListener('click',e=>{
   if(a==='goto'){const el=document.getElementById('rule-'+i);if(el)el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'});return}
   if(a==='img'){if(!ENV.assets){setStatus('目前無法上傳圖片，請確認你有編輯權限');return}pendingImg=p;$('#file').click();return}
   if(a==='imgdel'){put(p,null);dirty();render(true);return}
+  if(a==='like'){
+    if(b.disabled)return;
+    const w=b.dataset.w,e=b.dataset.e,c=b.querySelector('.lc');
+    const cur=Number(String(c.textContent).replace(/,/g,''))||0;
+    c.textContent=fmt(cur+1);b.classList.remove('pop');void b.offsetWidth;b.classList.add('pop','on');
+    try{localStorage.setItem('liked:'+w+':'+e,'1')}catch(x){}
+    apiPost('/api/like',{w,e}).then(res=>{c.textContent=fmt(res.likes);if(STATS[w]){STATS[w].eps=STATS[w].eps||{};STATS[w].eps[e]={views:(STATS[w].eps[e]||{}).views||0,likes:res.likes}}}).catch(()=>{c.textContent=fmt(Math.max(0,(Number(String(c.textContent).replace(/,/g,''))||1)-1))});
+    return;
+  }
   if(a==='menu'){const m=b.closest('.menu');const o=!m.classList.contains('open');m.classList.toggle('open',o);b.setAttribute('aria-expanded',o?'true':'false');return}
   if(a==='theme'){
     if(b.dataset.k==='work'){S.works[i].dark=b.dataset.v==='dark'}

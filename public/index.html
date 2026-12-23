@@ -356,14 +356,35 @@ a.ep:hover .ep-t{color:var(--accent)}
 @media (max-width:1100px){.rules-in .r2{padding-left:0}}
 @media (max-width:560px){.ep{grid-template-columns:96px minmax(0,1fr)}.ep-f{display:none}}
 
-/* 正式上線版面微調（2026-12）：刊頭不動，其餘內容上移；作品圖卡、橫幅、封面縮小 20% */
+/* 點閱與愛心 */
+.wd-stats{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1.6em;margin-top:.9rem;font:500 .85rem var(--font-mono);letter-spacing:.08em;visibility:hidden}
+.wd-stats.on{visibility:visible}
+.wd-stats svg,.likeb svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
+.wd-stats span{display:inline-flex;align-items:center;gap:.4em;white-space:nowrap}
+.wd-stats b{font:inherit;font-weight:500}
+.wd-stats svg{display:inline-block;width:1.05em;height:1.05em;flex:none}
+.rd-like{display:flex;flex-direction:column;align-items:center;gap:.7rem;margin:clamp(28px,5vw,56px) 0}
+.likeb{display:inline-flex;align-items:center;gap:.7rem;border:1px solid var(--ink);border-radius:999px;background:transparent;color:var(--ink);padding:.7rem 1.5rem;font:500 1rem var(--font-mono);letter-spacing:.06em}
+.likeb svg{width:1.5em;height:1.5em}
+.likeb:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+.likeb.on svg{fill:var(--accent);stroke:var(--accent)}
+.likeb:disabled{opacity:.5;cursor:not-allowed}
+.likeb.pop svg{animation:likepop .35s ease-out}
+@keyframes likepop{40%{transform:scale(1.35)}}
+@media (prefers-reduced-motion:reduce){.likeb.pop svg{animation:none}}
+.rd-lt{font-size:.8rem;color:var(--ink-2);letter-spacing:.08em}
+
+/* 正式上線版面微調（2026-12）：依視窗高度調整，關於我與 WORKS 盡量不用上下捲動 */
 @media (min-width:901px){
-.wrap:has(.a2) .top,.wrap:has(.wl2) .top{margin-bottom:12px}
+.wrap:has(.a2) .top{margin-bottom:42px}
+.wrap:has(.wl2) .top{margin-bottom:12px}
 .wrap:has(.wd) .top{margin-bottom:28px}
-.a2-l{padding-top:0}
+.wrap:has(.a2) .foot,.wrap:has(.wl2) .foot{margin-top:24px}
+.a2-l{padding-top:0;gap:clamp(16px,3.2vh,40px)}
 .a2-r{padding-top:0}
-.wl2 .bigt{margin-top:0}
-.wk{flex-basis:calc((100% - 2*var(--g))/3*.8)}
+.a2-av{width:min(100%,clamp(171px,19.8vw,342px),max(150px,calc(100vh - 470px)))}
+.wl2 .bigt{margin-top:20px}
+.wk{flex-basis:calc((100% - 2*var(--g))/3*.8);max-width:max(160px,calc((100vh - 470px)*5/7))}
 .wd-head{width:80%;margin-inline:auto}
 .wd-cover{width:80%;justify-self:center}
 }
